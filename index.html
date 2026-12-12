@@ -13176,6 +13176,13 @@ async function tkSyncServerClock() {
   } catch (e) { /* ölçülemedi — cihaz saati kullanılır */ }
 }
 
+// İlan fiyatı görünürlüğü (2026-12-12): fiyat, referans/medyan istatistiği ve piyasa kıyası ÜYE OLMAYANLARA da
+// gösterilir. Fiyat verisi zaten herkese okunabilir ilan belgesinde duruyordu; kilit yalnızca arayüzdeydi.
+// Mesaj, WhatsApp, favori, teklif, fiyat alarmı vb. hesap gerektiren işlemler AYRI kontrollerle girişli kalır.
+// Geri almak için: MISAFIR_FIYAT_GORUR = false (eski "Fiyat için giriş yap" kilitleri geri gelir).
+const MISAFIR_FIYAT_GORUR = true;
+function fiyatGorunur() { return MISAFIR_FIYAT_GORUR || !!user; }
+
 // İlan yaşam döngüsü (30 gün) — expiresAt YENİ, katkısal bir alan (bkz. submitListing). Eski
 // ilanlarda bu alan hiç yoksa (bu özellikten önce oluşturulmuşlarsa) SÜRESİZ kabul edilir — asla
 // "süresi dolmuş" gibi yanlış/yanıltıcı şekilde gizlenmezler (geriye dönük uyumluluk).
@@ -13544,7 +13551,7 @@ function mcardHTML(l) {
         </div>
       </div>
       <div class="mcard-info">
-        ${user
+        ${fiyatGorunur()
           ? `<div class="mcard-price"><span class="cur">₺</span>${parseInt(l.price||0).toLocaleString('tr-TR')}</div>`
           : `<div class="mcard-price-locked" onclick="event.stopPropagation();gt('profile')">🔒 Giriş yap</div>`}
         ${priceDrop ? `<div style="font-size:10.5px;font-weight:700;color:#30D158;margin-top:-2px;margin-bottom:2px">${priceDrop.within7d?'🔥 ':'⬇️ '}Fiyat ₺${priceDrop.drop.toLocaleString('tr-TR')} düştü</div>` : ''}
@@ -15615,7 +15622,7 @@ function renderDetailPage(l) {
     ${mine && isListingExpired(l) ? `<div style="background:rgba(var(--accent-rgb),.1);border:1px solid rgba(var(--accent-rgb),.3);color:var(--cyan);font-size:13px;font-weight:700;padding:8px 14px;border-radius:10px;margin-bottom:12px;text-align:center">⏰ İlanının 30 günlük süresi doldu, Pazar'da artık görünmüyor. Aşağıdan yeniden yayınlayabilirsin.</div>` : ''}
     <div class="det-anim" style="animation-delay:.04s">
       <div class="det-hero-title">${escapeHtml(l.model)}</div>
-      ${user
+      ${fiyatGorunur()
         ? `<div class="det-hero-price"><span class="cur">₺</span>${parseInt(l.price||0).toLocaleString('tr-TR')}</div>`
         : `<div class="det-hero-price" style="font-size:17px;color:var(--cyan);cursor:pointer" onclick="gt('profile')">🔒 Fiyatı görmek için giriş yap</div>`}
       <div class="det-hero-stats">
@@ -24994,7 +25001,7 @@ function hmRenderListings() {
 // Oturum durumu (soğuk başlatmada auth rhome()'dan SONRA çözülür) değişince fiyat kilidi yeni sorgu OLMADAN yeniden çizilir.
 function hmRefreshAuth() { if (hmListingsState === 'ok') hmRenderListings(); }
 function hmListingCardHTML(l) {
-  const price = user
+  const price = fiyatGorunur()
     ? `<div class="hm-lc-p">₺${parseInt(l.price || 0).toLocaleString('tr-TR')}</div>`
     : `<div class="hm-lc-lock">Fiyat için giriş yap</div>`;
   const photo = l.photo1
@@ -26207,12 +26214,12 @@ function phoneListingsSectionHTML(p) {
   const prices = m.map(x => parseInt(x.price || 0)).filter(n => n > 0).sort((a, b) => a - b);
   const median = prices.length ? (prices.length % 2 ? prices[Math.floor(prices.length / 2)] : Math.round((prices[prices.length / 2 - 1] + prices[prices.length / 2]) / 2)) : 0;
   const fmt = n => '₺' + n.toLocaleString('tr-TR');
-  const stats = (user && prices.length >= 2)
+  const stats = (fiyatGorunur() && prices.length >= 2)
     ? `<div class="pd-lst-stats"><div><small>En düşük</small><b>${fmt(prices[0])}</b></div><div><small>Medyan</small><b>${fmt(median)}</b></div><div><small>En yüksek</small><b>${fmt(prices[prices.length - 1])}</b></div></div>` : '';
   const cards = m.slice(0, 4).map(x => `<button type="button" class="pd-lst" onclick="openListingFromPhone('${escapeJsAttr(x.id)}')">
       <span class="pd-lst-ph">${x.photo1 ? `<img src="${escapeJsAttr(x.photo1Thumb || x.photo1)}" alt="" width="64" height="64" loading="lazy" decoding="async">` : PH_PLACEHOLDER_HTML}</span>
       <span class="pd-lst-main"><span class="pd-lst-t" style="display:block">${escapeHtml(x.model || p.name)}</span>
-        <span class="pd-lst-p" style="display:block">${user ? '₺' + parseInt(x.price || 0).toLocaleString('tr-TR') : 'Fiyat için giriş yap'}</span>
+        <span class="pd-lst-p" style="display:block">${fiyatGorunur() ? '₺' + parseInt(x.price || 0).toLocaleString('tr-TR') : 'Fiyat için giriş yap'}</span>
         <span class="pd-lst-m" style="display:block">${escapeHtml([x.condition, x.location].filter(Boolean).join(' · '))}</span></span>
     </button>`).join('');
   return `${title}${stats}<div class="pd-lst-list">${cards}</div>${m.length > 4 ? `<button type="button" class="tk-btn tk-btn--outline tk-btn--block pd-lst-all" onclick="goToMarketSearchFor('${q}')">Tüm ${m.length} ilanı Pazar’da gör</button>` : ''}`;
@@ -27448,7 +27455,7 @@ function renderSimilarListings(l, containerId) {
         <div class="similar-card" onclick="event.stopPropagation();openDetail('${s.id}')">
           <div class="similar-card-photo">${s.photo1?`<img src="${escapeHtml(s.photo1Thumb||s.photo1)}" alt="" loading="lazy" decoding="async">`:'📱'}</div>
           <div class="similar-card-title">${escapeHtml(s.model)}</div>
-          ${user ? `<div class="similar-card-price">₺${parseInt(s.price||0).toLocaleString('tr-TR')}</div>` : `<div class="similar-card-price" style="color:var(--cyan);font-size:11px">🔒 Giriş yap</div>`}
+          ${fiyatGorunur() ? `<div class="similar-card-price">₺${parseInt(s.price||0).toLocaleString('tr-TR')}</div>` : `<div class="similar-card-price" style="color:var(--cyan);font-size:11px">🔒 Giriş yap</div>`}
         </div>`).join('')}
     </div>`;
 }
@@ -27460,7 +27467,7 @@ function renderSimilarListings(l, containerId) {
 function renderPriceAnalysis(l, containerId) {
   const el = document.getElementById(containerId);
   if (!el) return;
-  if (!user) { el.innerHTML = ''; return; } // fiyat gizliyken "ortalamanın %X altında" gibi bir kıyas da göstermek anlamsız/dolaylı sızıntı olur
+  if (!fiyatGorunur()) { el.innerHTML = ''; return; } // fiyat gizliyken "ortalamanın %X altında" gibi bir kıyas da göstermek anlamsız/dolaylı sızıntı olur
   const brandGuess = (l.brand || (l.model||'').split(' ')[0] || '').toLowerCase();
   const price = parseInt(l.price || 0);
   const category = listingEffectiveCategory(l);
